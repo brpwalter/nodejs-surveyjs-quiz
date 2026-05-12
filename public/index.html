@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Node.js SurveyJS Quiz</title>
+    
+    <!-- Korrekte SurveyJS CSS-Stile -->
+    <link href="https://unpkg.com/survey-core/survey-core.min.css" type="text/css" rel="stylesheet">
+    
+    <!-- Kern-Bibliothek (Plattformunabhängige Logik) -->
+    <script src="https://unpkg.com/survey-core/survey.core.min.js"></script>
+    
+    <!-- UI-Komponente für Vanilla JavaScript/HTML -->
+    <script src="https://unpkg.com/survey-js-ui/survey-js-ui.min.js"></script>
+</head>
+<body>
+
+    <!-- Container für das Quiz -->
+    <div id="surveyContainer"></div>
+
+<script>
+    document.addEventListener("DOMContentLoaded", function () {
+        fetch('/api/quiz')
+            .then(response => {
+                if (!response.ok) throw new Error("Fehler beim Laden des Quiz-Schemas");
+                return response.json();
+            })
+            .then(schema => {
+                const survey = new Survey.Model(schema);
+
+                survey.onComplete.add((sender, options) => {
+                    options.showSaveInProgress();
+
+                    fetch('/api/results', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(sender.data)
+                    })
+                    .then(res => res.json())
+                    .then(data => {
+                        // Dynamische HTML-Liste für die Fragen-Details erstellen
+                        let detailsHtml = "";
+                        
+                        data.details.forEach(item => {
+                            const badgeColor = item.isCorrect ? "#2db757" : "#e03e2d";
+                            const badgeText = item.isCorrect ? "✔ Richtig" : "✘ Falsch";
+                            
+                            detailsHtml += `
+                                <div style="border-left: 5px solid ${badgeColor}; padding: 10px; margin: 15px 0; background: #f9f9f9; text-align: left;">
+                                    <strong>${item.title}</strong> 
+                                    <span style="color: ${badgeColor}; font-weight: bold; margin-left: 10px;">${badgeText}</span>
+                                    <p style="margin: 5px 0 0 0; font-size: 14px;">
+                                        Deine Antwort: <span style="font-style: italic;">${item.userAnswerText}</span>
+                                        ${!item.isCorrect ? `<br><span style="color: #555;">Richtige Antwort: <strong>${item.correctAnswerText}</strong></span>` : ''}
+                                    </p>
+                                </div>
+                            `;
+                        });
+
+                        // Finale Abschlussseite zusammenbauen
+                        sender.completedHtml = `
+                            <div style="text-align: center; max-width: 600px; margin: 0 auto; font-family: sans-serif;">
+                                <h2>Quiz beendet!</h2>
+                                <p style="font-size: 22px; color: #1ab394; font-weight: bold; margin-bottom: 30px;">
+                                    Du hast ${data.score} von ${data.maxScore} Punkten erreicht!
+                                </p>
+                                <div style="margin-top: 20px;">
+                                    <h3>Deine Antworten im Detail:</h3>
+                                    ${detailsHtml}
+                                </div>
+                            </div>
+                        `;
+                        
+                        options.showSaveSuccess();
+                    })
+                    .catch(error => {
+                        console.error("Fehler beim Senden:", error);
+                        options.showSaveError();
+                    });
+                });
+
+                survey.render(document.getElementById("surveyContainer"));
+            })
+            .catch(error => {
+                console.error("Fehler:", error);
+                document.getElementById("surveyContainer").innerHTML = 
+                    `<p style="color:red;">Quiz konnte nicht geladen werden.</p>`;
+            });
+    });
+</script>
+
+</body>
+</html>
